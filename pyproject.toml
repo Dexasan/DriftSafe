@@ -1,0 +1,9 @@
+[project]
+name = "driftsafe"
+version = "0.1.0"
+description = "Static risk analysis for PostgreSQL migrations"
+requires-python = ">=3.12"
+license = {text = "MIT"}
+
+[project.scripts]
+driftsafe = "driftsafe.cli:main"
