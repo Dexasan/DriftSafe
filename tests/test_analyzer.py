@@ -19,6 +19,15 @@ class AnalyzerTests(unittest.TestCase):
     def test_ignores_rules_inside_comments(self):
         self.assertFalse(analyze("-- DROP TABLE users;\nSELECT 1;"))
 
+    def test_ignores_rules_inside_string_literals(self):
+        sql = "INSERT INTO audit_log(message) VALUES ('DROP TABLE users; -- documentation');"
+        self.assertFalse(analyze(sql))
+
+    def test_comment_markers_inside_strings_do_not_hide_following_statements(self):
+        findings = analyze("SELECT 'safe -- text';\nDROP TABLE users;")
+        self.assertEqual(findings[0].rule, "DS001")
+        self.assertEqual(findings[0].line, 2)
+
     def test_tracks_statement_start_lines(self):
         finding = analyze("\n\nSELECT 1;\nALTER TABLE users DROP COLUMN name;")[0]
         self.assertEqual(finding.line, 4)

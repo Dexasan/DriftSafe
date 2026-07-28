@@ -80,7 +80,7 @@ def statements(sql: str) -> list[tuple[int, str]]:
 
 def analyze(sql: str) -> list[Finding]:
     findings = []
-    for line, statement in statements(_without_comments(sql)):
+    for line, statement in statements(_code_only(sql)):
         normalized = " ".join(statement.split())
         for rule, severity, pattern, title, detail, remediation in RULES:
             if pattern.search(normalized):
@@ -112,5 +112,62 @@ def to_sarif(path: str, findings: list[Finding]) -> dict:
     }
 
 
-def _without_comments(sql: str) -> str:
-    return re.sub(r"/\*.*?\*/|--[^\n]*", lambda match: "\n" * match.group(0).count("\n"), sql, flags=re.S)
+def _code_only(sql: str) -> str:
+    """Mask comments and quoted values while preserving statement locations."""
+    output = []
+    index = 0
+    state = "code"
+    block_depth = 0
+
+    while index < len(sql):
+        character = sql[index]
+        following = sql[index + 1] if index + 1 < len(sql) else ""
+
+        if state == "code":
+            if character in "'\"":
+                state = "single_quote" if character == "'" else "double_quote"
+                output.append(" ")
+            elif character == "-" and following == "-":
+                state = "line_comment"
+                output.extend((" ", " "))
+                index += 1
+            elif character == "/" and following == "*":
+                state = "block_comment"
+                block_depth = 1
+                output.extend((" ", " "))
+                index += 1
+            else:
+                output.append(character)
+        elif state == "line_comment":
+            if character == "\n":
+                state = "code"
+                output.append("\n")
+            else:
+                output.append(" ")
+        elif state == "block_comment":
+            if character == "/" and following == "*":
+                block_depth += 1
+                output.extend((" ", " "))
+                index += 1
+            elif character == "*" and following == "/":
+                block_depth -= 1
+                output.extend((" ", " "))
+                index += 1
+                if block_depth == 0:
+                    state = "code"
+            else:
+                output.append("\n" if character == "\n" else " ")
+        else:
+            quote = "'" if state == "single_quote" else '"'
+            if character == quote and following == quote:
+                output.extend((" ", " "))
+                index += 1
+            elif character == quote:
+                state = "code"
+                output.append(" ")
+            else:
+                output.append("\n" if character == "\n" else " ")
+
+        index += 1
+
+    return "".join(output)
